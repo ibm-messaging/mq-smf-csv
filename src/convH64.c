@@ -40,7 +40,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <fcntl.h>
-
+#include <time.h>
 
 /**********************************************************************/
 /* Some platforms are starting to drop 32-bit application support. So */
@@ -414,12 +414,15 @@ void datatypeReplace(char *line) {
 
 void printHeader(char *version)
 {
+  time_t now = time(NULL);
+  struct tm *t = localtime(&now);
+
   printf("/*\n");
   printf(" * This file was generated from cqsdsmfc.h version %s\n",version);
   printf(" * by the convH program (convH64.c) in the src directory\n");
   printf(" * Do not try to edit this header manually.\n");
   printf(" * \n");
-  printf(" * (C) Copyright IBM Corp. 1993, 2023 All Rights Reserved.\n");
+  printf(" * (C) Copyright IBM Corp. 1993, %d All Rights Reserved.\n",t->tm_year + 1900);
   printf(" * \n");
   printf(" */\n");
 }
