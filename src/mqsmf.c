@@ -91,6 +91,7 @@ typedef signed long long myoff_t;
 typedef struct __stat64 mystat_t;
 #define LLX "%llx"
 #else
+#include <unistd.h>
 typedef off_t myoff_t;
 typedef struct stat mystat_t;
 /*#define LLX "%08X"*/
@@ -218,6 +219,17 @@ static void setQWHX(qwhx *pqwhx) {
   /* It's longer, so we've modified the commonFields structure to hold the longer value     */
   memcpy(commonF.mqVer,convStr(((unsigned char*)(pqwhx->qwhxrel)),SMF_VERSION_LENGTH_V10),SMF_VERSION_LENGTH_V10);
 }
+
+#ifdef _WIN32
+#include <io.h>
+#define F_OK 0
+#define access _access
+#endif
+
+static int fileexists(char *filename) {
+    return access(filename, F_OK);
+}
+
 
 /********************************************************************/
 /* MAIN                                                             */
@@ -1451,11 +1463,14 @@ FILE * fopenext(const char * basename, const char *ext, BOOL *newFile)
   if (streamOutput)
     return stdout;
 
-  if (resumeCheckPoint && append && !strcmp(ext,"csv"))
-    mode = "r+";
-
   snprintf(filename,sizeof(filename)-1,
       "%s/SMF-%s.%s",directory?directory:".",basename,ext);
+
+  if (fileexists(filename) == 0) {
+    if (resumeCheckPoint && append && !strcmp(ext,"csv")) {
+      mode = "r+";
+    }
+  }
 
   fp = fopen(filename, mode);
   if (fp)
