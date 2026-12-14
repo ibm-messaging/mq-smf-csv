@@ -68,5 +68,7 @@ mqsmfstrucU.h: convH # dummy # csqdsmfc-$(VERS).h
 convH: convH64.c  # dummy
 	$(CC) -o $@ convH64.c
 
+clean:
+	rm -f convH mqsmfcsv
 
 dummy:

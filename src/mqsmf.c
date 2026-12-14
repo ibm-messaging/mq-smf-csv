@@ -73,6 +73,7 @@
 #include <errno.h>
 #include <time.h>
 #include <ctype.h>
+#include <signal.h>
 #include <sys/stat.h>
 
 /**********************************************************************/
@@ -232,6 +233,36 @@ static int fileexists(char *filename) {
 
 
 /********************************************************************/
+/* Fatal signal handler. Catches memory access violations (SEGV, or */
+/* the Windows equivalent) and similar, prints a message and exits  */
+/* immediately without any further cleanup.                         */
+/********************************************************************/
+static void fatalSignalHandler(int sig) {
+  const char *name;
+  switch (sig) {
+    case SIGSEGV: name = "SIGSEGV (invalid memory access)"; break;
+    case SIGILL:  name = "SIGILL (illegal instruction)";    break;
+    case SIGFPE:  name = "SIGFPE (arithmetic exception)";   break;
+#ifdef SIGBUS
+    case SIGBUS:  name = "SIGBUS (bus error)";              break;
+#endif
+    default:      name = "unknown";                         break;
+  }
+  fprintf(stderr, "\nmqsmf: FATAL ERROR: caught signal %d - %s. Exiting immediately.\n", sig, name);
+  fflush(stderr);
+  _exit(EXIT_FAILURE);
+}
+
+static void installSignalHandlers(void) {
+  signal(SIGSEGV, fatalSignalHandler);
+  signal(SIGILL,  fatalSignalHandler);
+  signal(SIGFPE,  fatalSignalHandler);
+#ifdef SIGBUS
+  signal(SIGBUS,  fatalSignalHandler);
+#endif
+}
+
+/********************************************************************/
 /* MAIN                                                             */
 /*   See the Usage function for parameters and syntax               */
 /********************************************************************/
@@ -277,6 +308,8 @@ int main( int argc, char *argv[] )
   int sectionCount;
   int recordSubTypeVersion;
   int triplet1Offset;
+
+  installSignalHandlers();
 
   infoStream=stdout;
 
@@ -536,10 +569,25 @@ int main( int argc, char *argv[] )
       /********************************************************************/
       /* And then read the actual data, starting at the RECFLG field in   */
       /* the structure. The amount of data to read is given by the length */
-      /* minus the 4 bytes of the RDW. Check that we have read the right  */
-      /* amount.                                                          */
+      /* minus the 4 bytes of the RDW. Validate the length before using   */
+      /* it, so that a corrupt or malicious RDW cannot underflow or       */
+      /* overrun the buffer. Check that we have read the right amount.    */
       /********************************************************************/
-      nextLength = conv16(pSMFMQRecord->Header.SMFLEN) - 4;
+      {
+        unsigned short rdwLength = conv16(pSMFMQRecord->Header.SMFLEN);
+        if (rdwLength < 4)
+        {
+          fprintf(stderr,"SMF record length %u is shorter than the RDW\n",(unsigned int)rdwLength);
+          fprintf(stderr,"    Possible incorrect input format. Check use of RDW/NORDW flag.\n");
+          goto mod_exit;
+        }
+        nextLength = rdwLength - 4;
+        if (nextLength > MAX_SMF_DATA)
+        {
+          fprintf(stderr,"SMF record appears to be too large for buffer\n");
+          goto mod_exit;
+        }
+      }
       debugf(3,"   NextLen = %d bytes \n",(nextLength));
 
       bytesRead = fread(&pSMFMQRecord->Header.SMFRECFLG, 1, nextLength , fp);
@@ -583,9 +631,11 @@ int main( int argc, char *argv[] )
 
           debugf(3,"   NextLen = %d bytes \n",nextLength);
 
-          if (offset+nextLength > sizeof(dataBuf))
+          /* The segment length includes its 4-byte RDW, so it must be at  */
+          /* least 4, and the data that follows must fit in the buffer.    */
+          if (nextLength < 4 || (size_t)offset + (nextLength - 4) > sizeof(dataBuf))
           {
-            fprintf(stderr,"SMF record appears to be too large for buffer\n");
+            fprintf(stderr,"SMF record segment length %u is invalid or too large for buffer\n",(unsigned int)nextLength);
             goto mod_exit;
           }
 

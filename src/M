@@ -77,7 +77,10 @@ then
   rm -rf *dSYM
 fi
 
-mkdir -p $targdir >/dev/null 2>&1
-rm -f $targdir/convH $targdir/mqsmfcsv
-cp convH mqsmfcsv $targdir
+if [ "$1" != "clean" ]
+then
+  mkdir -p $targdir >/dev/null 2>&1
+  rm -f $targdir/convH $targdir/mqsmfcsv
+  cp convH mqsmfcsv $targdir
+fi
 

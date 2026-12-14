@@ -1,6 +1,10 @@
 
 History (newest at top)
 =======================
+Dec 2026 (v5.8)
+* Better processing of corrupt input data
+* Fix problem when recovering from ckpt and file hadn't yet been started on
+
 Jul 2026 (v5.7)
 * Handle multiple versions of MQ data in a single pass
   * Add "-f oldcolsonly" if you don't want to see new+unused fields
